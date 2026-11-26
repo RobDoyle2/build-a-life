@@ -1299,3 +1299,38 @@ test('all the artwork draws properly: scenery, houses, rooms and town buildings'
   for (const home of BAL.HOMES) { l.home = { type: 'own', id: home.id, value: 1, owed: 0 }; ok(BAL.roomArt(l)); }
   assert.equal(BAL.homeKey(G.newLife({ name: 'Kid', age: 8 })), 'parents');
 });
+
+test('backups: export, then import on a fresh device restores players and characters', () => {
+  BAL.Store.data = { profiles: [], activeId: null, sound: false };
+  const p = BAL.Store.addProfile('Mia', '🦄', '#9775FA');
+  BAL.Store.data.activeId = p.id;
+  const l = BAL.Store.addChar(G.newLife({ name: 'Leo', age: 12 }));
+  l.coins = 4321;
+  const text = BAL.Store.exportText();
+  // A different device: empty, then one other player already there.
+  BAL.Store.data = { profiles: [], activeId: null, sound: true };
+  const other = BAL.Store.addProfile('Sam', '🐸', '#69DB7C');
+  const r = BAL.Store.importText(text);
+  assert.ok(r.ok);
+  assert.equal(r.added, 1); assert.equal(r.replaced, 0);
+  assert.equal(BAL.Store.data.profiles.length, 2, 'other players are kept');
+  assert.ok(BAL.Store.profile(other.id));
+  const mia = BAL.Store.profile(p.id);
+  assert.equal(mia.chars[0].name, 'Leo'); assert.equal(mia.chars[0].coins, 4321);
+  // Importing the same backup again swaps the copy instead of duplicating it.
+  mia.chars[0].coins = 1;
+  const r2 = BAL.Store.importText(text);
+  assert.equal(r2.replaced, 1); assert.equal(BAL.Store.data.profiles.length, 2);
+  assert.equal(BAL.Store.profile(p.id).chars[0].coins, 4321);
+});
+
+test('backups: bad files are refused without changing anything', () => {
+  BAL.Store.data = { profiles: [], activeId: null, sound: false };
+  BAL.Store.addProfile('Mia', '🦄', '#9775FA');
+  for (const bad of ['', 'hello', '{"a":1}', '{"game":"build-a-life","profiles":[]}', '{"game":"other","profiles":[{"id":"x","name":"X","chars":[]}]}', '[1,2]']) {
+    const r = BAL.Store.importText(bad);
+    assert.equal(r.ok, false, bad);
+    assert.ok(r.msg);
+  }
+  assert.equal(BAL.Store.data.profiles.length, 1);
+});

@@ -5,7 +5,8 @@ Start as a baby and live a whole life — growing up, going to school, finding a
 making friends, adopting pets, falling in love, raising a family and enjoying old age.
 
 > **No real money.** All coins are pretend. There are no purchases, no adverts, no chat
-> and no accounts. Games are saved only in the browser on this device.
+> and no accounts. Games are saved automatically in the browser on this device;
+> use **Save backup / Load backup** on the Players screen to keep a copy or move games to another device.
 
 ## How to play
 
@@ -30,6 +31,7 @@ enable it once under Settings → Pages → Source: "GitHub Actions").
 | Area | Features |
 |---|---|
 | 👥 Players & characters | Multiple player profiles; each player saves up to 12 characters, each with their own life, plus a Hall of Fame of finished lives |
+| 💾 Backups | The game saves itself in the browser after every action. **Save backup** downloads a `.json` save file (or copies a save code); **Load backup** reads one back on any device or browser. Players already there are swapped for the backup copy, other players are kept, and files that aren't Build a Life saves are refused without changing anything |
 | ✨ Character creation | Name, identity (girl, boy, non-binary or "just me") and pronouns, 6 skin tones, 5 eye colours, 9 hairstyles, 10 hair colours, full outfits, 11 hats/glasses/hair accessories, 11 extras, 6 family types, 7 home towns |
 | 🪞 Change Your Look | Free at any time from the character card or the Shop: change name, identity, pronouns, face, hair, clothes and accessories, and plan outfits for future ages |
 | 👕 Clothing collections | A separate collection and saved outfit for **Babies, Toddlers, Children, Teenagers, Adults and Older Adults** — 19 tops, 21 trousers/shorts/skirts/dresses/all-in-ones and 17 shoe styles, each in 14 colours. Every outfit is free; only 3 special items (crown, cape, golden trainers) are unlocked with pretend coins in the Shop. All clothes are available to every character |
@@ -96,7 +98,7 @@ Plain HTML, CSS and JavaScript — no build step, no dependencies (the Google Fo
 | `js/challenges.js` | Life-stage challenges: catalogue, yearly selection, progress tracking, rewards, the birthday lock and the mini-game question generators |
 | `js/art.js` | Scenic backgrounds, house exteriors, room interiors and town buildings |
 | `js/avatar.js` | SVG avatars for every life stage: full-body (clothes, trousers, skirts, dresses, shoes) and head-and-shoulders portraits |
-| `js/storage.js` | Player profiles and their characters in `localStorage` (older saves are upgraded automatically), plus the tiny sound synthesiser |
+| `js/storage.js` | Player profiles and their characters in `localStorage` (older saves are upgraded automatically), backup export/import, plus the tiny sound synthesiser |
 | `css/theme.css` | The visual design layer: colours, cards, tabs, buttons, motion and responsive layouts |
 | `js/ui.js` | Screens, panels, pop-ups, toasts and confetti |
 

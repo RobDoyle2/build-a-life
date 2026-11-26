@@ -84,6 +84,36 @@
       Store.data.profiles = Store.data.profiles.filter(function (p) { return p.id !== id; });
       if (Store.data.activeId === id) Store.data.activeId = null;
       Store.save();
+    },
+
+    /* ---------- Backups: export / import a save file ---------- */
+    // Makes a backup of every player (or just one) as text that can be saved in a file or copied.
+    exportText: function (profileId) {
+      var ps = Store.data.profiles.filter(function (p) { return !profileId || p.id === profileId; });
+      return JSON.stringify({ game: 'build-a-life', version: 1, savedAt: new Date().toISOString(), profiles: ps });
+    },
+    // Reads a backup without changing anything. Returns { ok, profiles } or { ok:false, msg }.
+    readBackup: function (text) {
+      var d;
+      try { d = JSON.parse(String(text || '').trim()); } catch (e) { return { ok: false, msg: 'That doesn\'t look like a Build a Life save file.' }; }
+      if (d && !d.profiles && Array.isArray(d.chars)) d = { game: 'build-a-life', profiles: [d] };
+      if (!d || d.game !== 'build-a-life' || !Array.isArray(d.profiles)) return { ok: false, msg: 'That doesn\'t look like a Build a Life save file.' };
+      var ok = d.profiles.filter(function (p) { return p && typeof p === 'object' && p.id && typeof p.name === 'string' && (Array.isArray(p.chars) || p.life); });
+      if (!ok.length) return { ok: false, msg: 'This save file has no players in it.' };
+      try { ok = Store.migrate({ profiles: JSON.parse(JSON.stringify(ok)) }).profiles; } catch (e) { return { ok: false, msg: 'This save file is damaged and can\'t be loaded.' }; }
+      return { ok: true, profiles: ok, savedAt: d.savedAt || null };
+    },
+    // Adds the players from a backup. A player who is already here is replaced by the backup copy.
+    importText: function (text) {
+      var r = Store.readBackup(text);
+      if (!r.ok) return r;
+      var added = 0, replaced = 0;
+      r.profiles.forEach(function (p) {
+        var i = Store.data.profiles.findIndex(function (q) { return q.id === p.id; });
+        if (i >= 0) { Store.data.profiles[i] = p; replaced++; } else { Store.data.profiles.push(p); added++; }
+      });
+      Store.save();
+      return { ok: true, added: added, replaced: replaced, profiles: r.profiles };
     }
   };
 

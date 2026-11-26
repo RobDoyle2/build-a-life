@@ -105,7 +105,7 @@
     if (sp) { speak($modal.querySelector('.modal').innerText.replace('🔊', '')); return; }
     var mb = e.target.closest('[data-mbtn]');
     if (mb && S.modal) {
-      var b = S.modal.buttons[+mb.getAttribute('data-mbtn')];
+      var b = (S.modal.buttons || [])[+mb.getAttribute('data-mbtn')];
       BAL.sound('click');
       var keep = b && b.fn ? b.fn($modal) === false : false;
       if (!keep) { stopSpeaking(); nextModal(); render(); }
@@ -125,6 +125,12 @@
     if (mxb && S.modal && S.modal.x) { var fx2 = S.modal.x[+mxb.getAttribute('data-mx')]; stopSpeaking(); nextModal(); if (fx2) fx2(); render(); return; }
     var tb = e.target.closest('[data-mbtn-trip]');
     if (tb) { var tid = tb.getAttribute('data-mbtn-trip'); stopSpeaking(); nextModal(); var lt = life(); if (lt) { S.tab = 'explore'; act('dayTrip', tid); } return; }
+    var bp = e.target.closest('[data-backup-paste]');
+    if (bp) {
+      var code = ($modal.querySelector('textarea[name="code"]') || {}).value || '';
+      if (!code.trim()) { toast('Paste your save code into the box first.', '📋'); return; }
+      stopSpeaking(); nextModal(); backupConfirm(code); render(); return;
+    }
     var rn = e.target.closest('[data-randname]');
     if (rn) { var inp = $modal.querySelector('input[name="n"]'); if (inp) inp.value = rn.getAttribute('data-randname') === 'pet' ? G.pick(BAL.NAMES.pets) : G.randomName(pickedVal('g') || 'any'); }
   }
@@ -253,7 +259,9 @@
       '<h2 class="section-title">' + (ps.length ? '👋 Who\'s playing?' : '👋 Welcome! Make your player to begin') + '</h2>' +
       '<div class="profile-grid">' + cards +
       '<button class="profile-card add pop" data-act="newProfile"><span class="profile-emoji">➕</span><span class="profile-name">New Player</span><span class="profile-sub">Everyone gets their own characters and saves!</span></button></div>' +
-      '<p class="parent-note">👪 <b>For grown-ups:</b> all coins in this game are pretend. There are no real-money purchases, no adverts and no chat. Games are saved only on this device.</p>' +
+      '<div class="backup-bar"><span class="backup-text">💾 <b>Keep your games safe</b> or move them to another device or browser.</span>' +
+      '<div class="btn-row">' + btn('⬇️ Save backup', 'backupExport', '', 'primary') + btn('📂 Load backup', 'backupImport') + '</div></div>' +
+      '<p class="parent-note">👪 <b>For grown-ups:</b> all coins in this game are pretend. There are no real-money purchases, no adverts and no chat. Games are saved automatically in this browser on this device. Clearing browsing data deletes them, so use <b>Save backup</b> to keep a copy.</p>' +
       '</main>';
   }
   function heroArt() {
@@ -1178,6 +1186,7 @@
       '<div class="card next-card"><b>✨ Start a brand new life</b><p class="small">Make a new character and begin again as a baby. ' + esc(l.name) + ' stays in your characters list.</p>' + btn('🍼 New life', 'newLife', '', 'primary big') + '</div>' +
       '<div class="card next-card"><b>🧑‍🤝‍🧑 My characters</b><p class="small">Play one of your other saved characters.</p>' + btn('🧑‍🤝‍🧑 Characters', 'goChars', '', 'big') + '</div>' +
       '<div class="card next-card"><b>👥 Switch player</b><p class="small">Let someone else have a turn.</p>' + btn('👥 Players', 'goProfiles', '', 'big') + '</div>' +
+      '<div class="card next-card"><b>💾 Save a backup</b><p class="small">Keep a copy of your games in a file.</p>' + btn('⬇️ Save backup', 'backupExport', '', 'big') + '</div>' +
       '</div></div></main>';
   }
 
@@ -1910,6 +1919,8 @@
         else { S.screen = 'chars'; render(); window.scrollTo(0, 0); }
         break;
       }
+      case 'backupExport': backupExportModal(); break;
+      case 'backupImport': backupImportModal(); break;
       case 'delProfile': {
         var pp = Store.profile(d('id'));
         openModal({ emoji: '🗑️', title: 'Delete ' + esc(pp.name) + '?', html: '<p>This will delete this player and all ' + pp.chars.length + ' of their characters. This can\'t be undone!</p>',
@@ -2090,6 +2101,92 @@
     }
   }
 
+  /* ====================== Backups: save to a file, load from a file ====================== */
+  function backupName() {
+    var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return 'build-a-life-save-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '.json';
+  }
+  function downloadText(name, text) {
+    try {
+      var url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      var el = document.createElement('a');
+      el.href = url; el.download = name; el.style.display = 'none';
+      document.body.appendChild(el); el.click(); el.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      return true;
+    } catch (e) { return false; }
+  }
+  function copyText(text, area) {
+    var done = function () { toast('Save code copied! Paste it somewhere safe, like a note or an email to yourself.', '📋', 'good'); };
+    var fallback = function () {
+      try { area.hidden = false; area.focus(); area.select(); if (document.execCommand('copy')) { done(); return; } } catch (e) { /* ignore */ }
+      toast('Select all the code in the box and copy it.', '📋');
+    };
+    if (globalThis.navigator && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+  function backupList(ps) {
+    return '<ul class="backup-list">' + ps.map(function (p) {
+      var n = (p.chars || []).length;
+      return '<li><span class="backup-emoji">' + esc(p.emoji || '🙂') + '</span><b>' + esc(p.name) + '</b><span class="small">' + n + ' character' + (n === 1 ? '' : 's') + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function backupExportModal() {
+    var ps = Store.data.profiles;
+    if (!ps.length) { openModal({ emoji: '💾', title: 'Nothing to save yet', html: '<p>Make a player and start a life first, then you can save a backup.</p>' }); return; }
+    var text = Store.exportText();
+    openModal({ emoji: '💾', title: 'Save a backup', cls: 'backup-modal', html:
+      '<p>This makes a copy of <b>every player</b> on this device:</p>' + backupList(ps) +
+      '<p class="small">Keep the file somewhere safe. On another device or browser, open Build a Life and press <b>📂 Load backup</b>.</p>' +
+      '<textarea class="backup-code" readonly hidden aria-label="Save code">' + esc(text) + '</textarea>',
+      buttons: [
+        { label: '⬇️ Download save file', fn: function (m) {
+          if (downloadText(backupName(), Store.exportText())) toast('Save file downloaded! Look in your Downloads folder.', '💾', 'good');
+          else copyText(text, m.querySelector('.backup-code'));
+          return false;
+        } },
+        { label: '📋 Copy save code', fn: function (m) { copyText(Store.exportText(), m.querySelector('.backup-code')); return false; } },
+        { label: 'Done', cls: 'ghost' }
+      ] });
+  }
+  function backupImportModal() {
+    openModal({ emoji: '📂', title: 'Load a backup', cls: 'backup-modal', html:
+      '<p>Choose a <b>Build a Life save file</b> you saved before.</p>' +
+      '<label class="btn primary big file-btn">📂 Choose save file<input type="file" class="backup-file" accept=".json,application/json,text/plain"></label>' +
+      '<details class="backup-paste"><summary>Or paste a save code</summary>' +
+      '<textarea class="backup-code" name="code" rows="4" placeholder="Paste your save code here" aria-label="Save code"></textarea>' +
+      '<button class="btn" data-backup-paste>✅ Load this code</button></details>',
+      buttons: [{ label: 'Cancel', cls: 'ghost' }] });
+  }
+  function backupConfirm(text) {
+    var r = Store.readBackup(text);
+    if (!r.ok) { BAL.sound('bad'); openModal({ emoji: '🤔', title: 'Can\'t load that', html: '<p>' + esc(r.msg) + '</p><p class="small">Make sure you pick the file that ends in <b>.json</b> from <b>Save backup</b>.</p>' }); return; }
+    var have = r.profiles.filter(function (p) { return Store.profile(p.id); });
+    openModal({ emoji: '📂', title: 'Load ' + r.profiles.length + ' player' + (r.profiles.length === 1 ? '' : 's') + '?', cls: 'backup-modal', html:
+      (r.savedAt ? '<p class="small">Backup made on ' + esc(new Date(r.savedAt).toLocaleString()) + '</p>' : '') +
+      backupList(r.profiles) +
+      (have.length ? '<p class="warn-note">⚠️ ' + have.map(function (p) { return '<b>' + esc(p.name) + '</b>'; }).join(', ') + (have.length === 1 ? ' is' : ' are') + ' already on this device. ' + (have.length === 1 ? 'That player' : 'Those players') + ' will be swapped for the backup copy.</p>' : '<p class="small">Other players on this device stay just as they are.</p>'),
+      buttons: [
+        { label: '✅ Load backup', fn: function () {
+          var res = Store.importText(text);
+          if (!res.ok) { toast(res.msg, '🤔'); return; }
+          if (S.screen !== 'profiles' && Store.active() && res.profiles.some(function (p) { return p.id === Store.data.activeId; })) S.screen = 'chars';
+          BAL.sound('tada'); confetti(false);
+          toast('Backup loaded! ' + res.profiles.length + ' player' + (res.profiles.length === 1 ? '' : 's') + ' ready to play.', '🎉', 'good');
+        } },
+        { label: 'Cancel', cls: 'ghost' }
+      ] });
+  }
+  function onBackupFile(input) {
+    var f = input.files && input.files[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { toast('That file is too big to be a save file.', '🤔'); return; }
+    var rd = new FileReader();
+    rd.onload = function () { stopSpeaking(); nextModal(); backupConfirm(String(rd.result || '')); render(); };
+    rd.onerror = function () { toast('Couldn\'t read that file. Try again.', '🤔'); };
+    rd.readAsText(f);
+  }
+
   function helpModal() {
     openModal({ emoji: '❓', title: 'How to play', cls: 'help', html:
       '<ul class="year-lines">' +
@@ -2102,6 +2199,7 @@
       '<li><span>☀️</span> In <b>My Day</b>, look after yourself: brush your teeth, wash, eat balanced meals, go to school or work, tidy up, pay bills — then sleep. Do every ⭐ task for a <b>Super Day</b>! Each year has four days.</li>' +
       '<li><span>🏫</span> Go to school, then college or university, then get a job you love.</li>' +
       '<li><span>🪙</span> Earn coins from jobs (you can have up to 3!), side jobs, odd jobs or your own business. Spend them on food, homes, cars, furniture, pets, toys and parties. Coins are pretend — no real money!</li>' +
+      '<li><span>💾</span> Your game saves by itself in this browser. To keep a copy or play on another device, go to <b>👥 Players</b> and press <b>Save backup</b>, then <b>Load backup</b> on the other device.</li>' +
       '<li><span>🛟</span> Run out of coins? Don\'t panic — the 🪙 Money tab has a rescue plan, and there are always odd jobs to do.</li>' +
       '<li><span>🐾</span> Adopt pets and make friends. Grown-ups can date, become a couple, move in, get married, buy a home together and raise children — feed them, help with homework, buy clothes, celebrate their birthdays and take them to the doctor.</li>' +
       '<li><span>💬</span> Tap <b>Talk</b> on anyone in your family to have a chat and choose what to say.</li>' +
@@ -2144,6 +2242,7 @@
     else if (p) S.screen = 'chars';
     document.addEventListener('click', function (e) { if ($modal.contains(e.target)) modalClick(e); else onClick(e); });
     document.addEventListener('input', onInput);
+    document.addEventListener('change', function (e) { if (e.target.classList && e.target.classList.contains('backup-file')) onBackupFile(e.target); });
     document.addEventListener('keydown', onKey);
     render();
   };
